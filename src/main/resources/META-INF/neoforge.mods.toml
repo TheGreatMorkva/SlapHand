@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="slaphands"
+version="1.0.0"
+displayName="Slap Hands"
+description='''Настоящие руки от первого лица, шлепки, шкала стиля. Только клиент.'''
+
+[[dependencies.slaphands]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.slaphands]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="CLIENT"

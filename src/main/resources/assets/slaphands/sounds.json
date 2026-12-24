@@ -1,0 +1,22 @@
+{
+  "slap": {
+    "sounds": [
+      "slaphands:slap"
+    ]
+  },
+  "big_slap": {
+    "sounds": [
+      "slaphands:big_slap"
+    ]
+  },
+  "charge": {
+    "sounds": [
+      "slaphands:charge"
+    ]
+  },
+  "rankup": {
+    "sounds": [
+      "slaphands:rankup"
+    ]
+  }
+}
