@@ -6,11 +6,8 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 
 /** Рисует руку поверх мира, но под интерфейсом. */
@@ -20,6 +17,8 @@ public final class Hud {
     private static final int TEX_H = 704;
     private static final float ANCHOR_X = 768;
     private static final float ANCHOR_Y = 512;
+    // общий размер руки; множится на настройку «Размер руки»
+    private static final float BASE_SCALE = 0.68f;
 
     private static boolean active(Minecraft mc) {
         LocalPlayer p = mc.player;
@@ -59,18 +58,36 @@ public final class Hud {
         if (Actions.move != Actions.Move.NONE) {
             float t = Mth.clamp((Actions.moveTicks + partial) / Actions.moveLength(Actions.move), 0, 1);
             float swing = Mth.sin(t * Mth.PI);
+            float eased = 1 - (1 - t) * (1 - t);
+            float back = t > 0.75f ? (1 - t) * 4 : 1; // плавный возврат в конце
+            boolean big = Actions.move == Actions.Move.BIG_SLAP;
+            float power = big ? 1.3f : 1;
             if (Actions.move == Actions.Move.FLICK) {
                 pose = t < 0.3f ? "flick" : "point";
                 dx = -150 * swing;
                 dy = -40 * swing;
-            } else {
-                boolean big = Actions.move == Actions.Move.BIG_SLAP;
-                float eased = 1 - (1 - t) * (1 - t);
+            } else if (Actions.attackStyle == 1) { // шлепок сверху
                 pose = "palm";
-                dx = Mth.lerp(eased, 90, big ? -170 : -130) * (t > 0.75f ? (1 - t) * 4 : 1);
-                dy = 25 * swing;
-                angle = Mth.lerp(eased, 24, -22);
-                scale = 0.9f + (big ? 0.25f : 0.05f) * swing;
+                dx = -120 * power * swing;
+                dy = Mth.lerp(eased, -120, 45) * power * back;
+                angle = Mth.lerp(eased, 28, -12) * back;
+                scale = 1 + (big ? 0.2f : 0) * swing;
+            } else if (Actions.attackStyle == 2) { // шлепок снизу вверх
+                pose = "palm";
+                dx = -150 * swing;
+                dy = Mth.lerp(eased, 100, -100) * back;
+                angle = Mth.lerp(eased, -15, 25) * back;
+            } else if (Actions.attackStyle == 3) { // удар кулаком
+                pose = t < 0.2f || t > 0.8f ? "fist" : "punch";
+                dx = -230 * swing;
+                dy = -90 * swing;
+                scale = 1 + 0.15f * swing;
+            } else { // боковой шлепок
+                pose = "palm";
+                dx = Mth.lerp(eased, 90, -150 * power) * back;
+                dy = -45 * swing;
+                angle = Mth.lerp(eased, 24, -22) * back;
+                scale = 1 + (big ? 0.2f : 0) * swing;
             }
         } else if (Actions.charge > 0) {
             float c = Math.min(1, (Actions.charge + partial) / Actions.FULL_CHARGE);
@@ -84,19 +101,16 @@ public final class Hud {
         } else if (Actions.miningTicks > 0) {
             boolean second = (Actions.miningTicks / 3) % 2 == 1;
             float wave = Mth.sin(time * Mth.PI / 3);
-            BlockState state = mc.hitResult instanceof BlockHitResult hit && mc.level != null
-                    ? mc.level.getBlockState(hit.getBlockPos()) : null;
             dx = -60 - 35 * Math.abs(wave);
             dy = 25 * wave;
-            if (state != null && state.is(BlockTags.MINEABLE_WITH_SHOVEL)) {
-                pose = second ? "claw_b" : "claw_a";
-                dy = 70 + 35 * wave;
-            } else if (state != null && state.is(BlockTags.LOGS)) {
-                pose = second ? "point" : "flick";
-            } else if (state != null && state.is(BlockTags.MINEABLE_WITH_PICKAXE)) {
-                pose = second ? "punch" : "fist";
-            } else {
-                pose = second ? "grab_b" : "grab_a";
+            switch (Actions.miningStyle) {
+                case 0 -> { // скребёт
+                    pose = second ? "claw_b" : "claw_a";
+                    dy = 70 + 35 * wave;
+                }
+                case 1 -> pose = second ? "point" : "flick"; // щелбаны
+                case 2 -> pose = second ? "punch" : "fist"; // стучит кулаком
+                default -> pose = second ? "grab_b" : "grab_a"; // хватает
             }
         } else if (Actions.gestureTicks > 0) {
             pose = Actions.gesture();
@@ -111,7 +125,7 @@ public final class Hud {
             dy += Math.abs(Mth.cos(walk * 0.6f)) * 18 * speed + Mth.sin(time * 0.08f) * 4;
         }
 
-        float unit = g.guiHeight() / ANCHOR_Y * Config.HAND_SCALE.get().floatValue();
+        float unit = g.guiHeight() / ANCHOR_Y * BASE_SCALE * Config.HAND_SCALE.get().floatValue();
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

@@ -3,14 +3,17 @@ package dev.slaphands;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -22,6 +25,9 @@ public final class Actions {
     public enum Move { NONE, SLAP, BIG_SLAP, FLICK }
 
     public static final int FULL_CHARGE = 20;
+    public static final int MINING_STYLES = 4;
+    public static final int SLAP_STYLES = 4;
+    public static final int BIG_SLAP_STYLES = 2;
     private static final String[] GESTURES = {"pinky", "thumb", "peace", "point"};
 
     static Move move = Move.NONE;
@@ -29,6 +35,12 @@ public final class Actions {
     static int charge;
     static int gestureTicks;
     static int miningTicks;
+    /** Варианты анимаций, выбираются случайно в начале действия. */
+    static int miningStyle = -1;
+    static int attackStyle = -1;
+    private static int miningHold;
+    private static int miningStyleSince;
+    private static BlockPos miningPos;
     static long ticks;
     private static int gestureIndex = -1;
     private static boolean poweredHit;
@@ -56,9 +68,23 @@ public final class Actions {
     }
 
     private static void start(Move m) {
+        if (m == Move.SLAP) {
+            attackStyle = another(attackStyle, SLAP_STYLES);
+        } else if (m == Move.BIG_SLAP) {
+            attackStyle = another(attackStyle, BIG_SLAP_STYLES);
+        }
         move = m;
         moveTicks = 0;
         gestureTicks = 0;
+    }
+
+    /** Случайный вариант, не совпадающий с предыдущим. */
+    private static int another(int previous, int count) {
+        Random random = new Random();
+        if (previous < 0 || previous >= count) {
+            return random.nextInt(count);
+        }
+        return (previous + 1 + random.nextInt(count - 1)) % count;
     }
 
     static void onClick(InputEvent.InteractionKeyMappingTriggered event) {
@@ -66,8 +92,9 @@ public final class Actions {
         if (!event.isAttack() || !bareHanded(mc.player)) {
             return;
         }
-        // копание анимируется отдельно
+        // копание анимируется отдельно; даже мгновенно сломанный блок даёт полный взмах
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) {
+            miningHold = Math.max(miningHold, 9);
             return;
         }
         start(Move.SLAP);
@@ -112,11 +139,10 @@ public final class Actions {
         if (gestureTicks > 0) {
             gestureTicks--;
         }
-        boolean mining = mc.gameMode != null && mc.gameMode.isDestroying() && bareHanded(player);
-        miningTicks = mining ? miningTicks + 1 : 0;
+        tickMining(mc, player);
 
         while (Keys.GESTURE.consumeClick()) {
-            gestureIndex++;
+            gestureIndex = another(gestureIndex, GESTURES.length);
             gestureTicks = 40;
         }
         while (Keys.FLICK.consumeClick()) {
@@ -126,6 +152,33 @@ public final class Actions {
             }
         }
         tickCharge(mc, player);
+    }
+
+    private static void tickMining(Minecraft mc, LocalPlayer player) {
+        BlockHitResult block = mc.hitResult instanceof BlockHitResult hit
+                && hit.getType() == HitResult.Type.BLOCK ? hit : null;
+        boolean pressing = mc.screen == null && block != null && mc.options.keyAttack.isDown();
+        boolean destroying = mc.gameMode != null && mc.gameMode.isDestroying();
+        if (pressing || destroying) {
+            // запас в несколько тиков перекрывает паузу между блоками
+            miningHold = Math.max(miningHold, 7);
+        }
+        if (miningHold == 0 || !bareHanded(player)) {
+            miningHold = miningTicks = 0;
+            miningPos = null;
+            return;
+        }
+        miningHold--;
+        BlockPos pos = block != null ? block.getBlockPos() : miningPos;
+        boolean newBlock = pos != null && !pos.equals(miningPos);
+        // новый вариант в начале копания и на следующем блоке, но не чаще раза в 12 тиков
+        if (miningTicks == 0 || (newBlock && miningTicks - miningStyleSince >= 12)) {
+            miningStyle = another(miningStyle, MINING_STYLES);
+            miningStyleSince = miningTicks;
+        }
+        miningPos = pos;
+        miningTicks++;
+        gestureTicks = 0;
     }
 
     private static void tickCharge(Minecraft mc, LocalPlayer player) {
@@ -212,7 +265,8 @@ public final class Actions {
 
     private static void reset() {
         move = Move.NONE;
-        charge = gestureTicks = miningTicks = 0;
+        charge = gestureTicks = miningTicks = miningHold = 0;
+        miningPos = null;
         launchTarget = -1;
         victims.clear();
         StyleMeter.reset();

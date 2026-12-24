@@ -2,6 +2,7 @@ package dev.slaphands;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -20,7 +21,7 @@ public final class CursorHand {
         float anchorY = g.guiHeight() * 1.05f;
         float length = (float) Math.hypot(anchorX - mouseX, anchorY - mouseY);
         float angle = (float) Math.toDegrees(Math.atan2(anchorY - mouseY, anchorX - mouseX));
-        float scale = g.guiHeight() / 1100f;
+        float scale = g.guiHeight() / 1600f;
         // точка спрайта, которая должна оказаться под курсором
         float tipX = holding ? 98 : 24;
         float tipY = holding ? 142 : 154;
@@ -40,6 +41,18 @@ public final class CursorHand {
             g.blit(texture, 384, 0, rest, 256, 382, 0, 2, 256, 384, 256);
         }
         g.pose().popPose();
+
+        // рука закрывает предмет на курсоре, поэтому рисуем его ещё раз поверх пальцев
+        if (holding) {
+            var carried = screen.getMenu().getCarried();
+            int x = event.getMouseX() - 8;
+            int y = event.getMouseY() - 8;
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 700);
+            g.renderItem(carried, x, y);
+            g.renderItemDecorations(Minecraft.getInstance().font, carried, x, y);
+            g.pose().popPose();
+        }
     }
 
     private CursorHand() {
